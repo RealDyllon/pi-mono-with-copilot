@@ -4,6 +4,7 @@
 
 import type { Api, Model } from "@mariozechner/pi-ai";
 import { fuzzyFilter } from "@mariozechner/pi-tui";
+import { filterCodingAgentModels } from "../core/copilot.js";
 import type { ModelRegistry } from "../core/model-registry.js";
 
 /**
@@ -25,10 +26,12 @@ function formatTokenCount(count: number): string {
  * List available models, optionally filtered by search pattern
  */
 export async function listModels(modelRegistry: ModelRegistry, searchPattern?: string): Promise<void> {
-	const models = modelRegistry.getAvailable();
+	const models = filterCodingAgentModels(modelRegistry.getAvailable());
 
 	if (models.length === 0) {
-		console.log("No models available. Set API keys in environment variables.");
+		console.log(
+			"No GitHub Copilot models available. Run /login or set COPILOT_GITHUB_TOKEN, GH_TOKEN, or GITHUB_TOKEN.",
+		);
 		return;
 	}
 

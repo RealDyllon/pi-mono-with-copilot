@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+### Changed
+
+- Changed the public coding-agent CLI and TUI provider/model surfaces to GitHub Copilot-only, including provider help text, model listing, model selection, and `/login` / `/logout` flows.
+- Added a single MCP toggle in `/settings` that gates the `npm:pi-mcp-adapter` package source and reloads resources when changed.
+
+### Fixed
+
+- Disabled install telemetry in the coding-agent runtime path and removed its public settings and environment-variable controls.
+
 ## [0.67.1] - 2026-04-13
 
 ### Telemetry

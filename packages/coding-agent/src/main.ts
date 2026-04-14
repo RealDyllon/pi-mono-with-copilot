@@ -659,9 +659,9 @@ export async function main(args: string[]) {
 	time("createAgentSession");
 
 	if (appMode !== "interactive" && !session.model) {
-		console.error(chalk.red("No models available."));
-		console.error(chalk.yellow("\nSet an API key environment variable:"));
-		console.error("  ANTHROPIC_API_KEY, OPENAI_API_KEY, GEMINI_API_KEY, etc.");
+		console.error(chalk.red("No GitHub Copilot models available."));
+		console.error(chalk.yellow("\nSet a GitHub token environment variable:"));
+		console.error("  COPILOT_GITHUB_TOKEN, GH_TOKEN, or GITHUB_TOKEN");
 		console.error(chalk.yellow(`\nOr create ${getModelsPath()}`));
 		process.exit(1);
 	}

@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "fs";
 import { dirname, join } from "path";
 import lockfile from "proper-lockfile";
 import { CONFIG_DIR_NAME, getAgentDir } from "../config.js";
+import { CODING_AGENT_MCP_PACKAGE } from "./copilot.js";
 
 export interface CompactionSettings {
 	enabled?: boolean; // default: true
@@ -96,6 +97,14 @@ export interface Settings {
 	showHardwareCursor?: boolean; // Show terminal cursor while still positioning it for IME
 	markdown?: MarkdownSettings;
 	sessionDir?: string; // Custom session storage directory (same format as --session-dir CLI flag)
+}
+
+function getPackageSourceValue(pkg: PackageSource): string {
+	return typeof pkg === "string" ? pkg : pkg.source;
+}
+
+function isMcpPackageSource(pkg: PackageSource): boolean {
+	return getPackageSourceValue(pkg) === CODING_AGENT_MCP_PACKAGE;
 }
 
 /** Deep merge settings: project/overrides take precedence, nested objects merge recursively */
@@ -738,12 +747,38 @@ export class SettingsManager {
 	}
 
 	getEnableInstallTelemetry(): boolean {
-		return this.settings.enableInstallTelemetry ?? true;
+		return false;
 	}
 
-	setEnableInstallTelemetry(enabled: boolean): void {
-		this.globalSettings.enableInstallTelemetry = enabled;
+	setEnableInstallTelemetry(_enabled: boolean): void {
+		this.globalSettings.enableInstallTelemetry = false;
 		this.markModified("enableInstallTelemetry");
+		this.save();
+	}
+
+	getEnableMcp(): boolean {
+		return (this.settings.packages ?? []).some(isMcpPackageSource);
+	}
+
+	setEnableMcp(enabled: boolean): void {
+		const nextGlobalPackages = (this.globalSettings.packages ?? []).filter((pkg) => !isMcpPackageSource(pkg));
+		const currentProjectPackages = this.projectSettings.packages ?? [];
+		const nextProjectPackages = currentProjectPackages.filter((pkg) => !isMcpPackageSource(pkg));
+
+		if (enabled) {
+			nextGlobalPackages.push(CODING_AGENT_MCP_PACKAGE);
+		}
+
+		this.globalSettings.packages = nextGlobalPackages;
+		this.markModified("packages");
+
+		if (nextProjectPackages.length !== currentProjectPackages.length) {
+			const projectSettings = structuredClone(this.projectSettings);
+			projectSettings.packages = nextProjectPackages;
+			this.markProjectModified("packages");
+			this.saveProjectSettings(projectSettings);
+		}
+
 		this.save();
 	}
 

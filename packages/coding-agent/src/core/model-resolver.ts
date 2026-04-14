@@ -7,34 +7,19 @@ import { type Api, type KnownProvider, type Model, modelsAreEqual } from "@mario
 import chalk from "chalk";
 import { minimatch } from "minimatch";
 import { isValidThinkingLevel } from "../cli/args.js";
+import {
+	CODING_AGENT_DEFAULT_MODEL,
+	CODING_AGENT_PROVIDER,
+	filterCodingAgentModels,
+	getCodingAgentProviderError,
+	isCodingAgentProvider,
+} from "./copilot.js";
 import { DEFAULT_THINKING_LEVEL } from "./defaults.js";
 import type { ModelRegistry } from "./model-registry.js";
 
 /** Default model IDs for each known provider */
-export const defaultModelPerProvider: Record<KnownProvider, string> = {
-	"amazon-bedrock": "us.anthropic.claude-opus-4-6-v1",
-	anthropic: "claude-opus-4-6",
-	openai: "gpt-5.4",
-	"azure-openai-responses": "gpt-5.2",
-	"openai-codex": "gpt-5.4",
-	google: "gemini-2.5-pro",
-	"google-gemini-cli": "gemini-2.5-pro",
-	"google-antigravity": "gemini-3.1-pro-high",
-	"google-vertex": "gemini-3-pro-preview",
-	"github-copilot": "gpt-4o",
-	openrouter: "openai/gpt-5.1-codex",
-	"vercel-ai-gateway": "anthropic/claude-opus-4-6",
-	xai: "grok-4-fast-non-reasoning",
-	groq: "openai/gpt-oss-120b",
-	cerebras: "zai-glm-4.7",
-	zai: "glm-5",
-	mistral: "devstral-medium-latest",
-	minimax: "MiniMax-M2.7",
-	"minimax-cn": "MiniMax-M2.7",
-	huggingface: "moonshotai/Kimi-K2.5",
-	opencode: "claude-opus-4-6",
-	"opencode-go": "kimi-k2.5",
-	"kimi-coding": "kimi-k2-thinking",
+export const defaultModelPerProvider: Partial<Record<KnownProvider, string>> = {
+	"github-copilot": CODING_AGENT_DEFAULT_MODEL,
 };
 
 export interface ScopedModel {
@@ -149,7 +134,7 @@ export interface ParsedModelResult {
 }
 
 function buildFallbackModel(provider: string, modelId: string, availableModels: Model<Api>[]): Model<Api> | undefined {
-	const providerModels = availableModels.filter((m) => m.provider === provider);
+	const providerModels = filterCodingAgentModels(availableModels).filter((m) => m.provider === provider);
 	if (providerModels.length === 0) return undefined;
 
 	const defaultId = defaultModelPerProvider[provider as KnownProvider];
@@ -244,7 +229,7 @@ export function parseModelPattern(
  * strips colon-suffixes to find a match.
  */
 export async function resolveModelScope(patterns: string[], modelRegistry: ModelRegistry): Promise<ScopedModel[]> {
-	const availableModels = await modelRegistry.getAvailable();
+	const availableModels = filterCodingAgentModels(await modelRegistry.getAvailable());
 	const scopedModels: ScopedModel[] = [];
 
 	for (const pattern of patterns) {
@@ -338,12 +323,20 @@ export function resolveCliModel(options: {
 
 	// Important: use *all* models here, not just models with pre-configured auth.
 	// This allows "--api-key" to be used for first-time setup.
-	const availableModels = modelRegistry.getAll();
+	const availableModels = filterCodingAgentModels(modelRegistry.getAll());
 	if (availableModels.length === 0) {
 		return {
 			model: undefined,
 			warning: undefined,
-			error: "No models available. Check your installation or add models to models.json.",
+			error: "No GitHub Copilot models available. Run /login or set COPILOT_GITHUB_TOKEN, GH_TOKEN, or GITHUB_TOKEN.",
+		};
+	}
+
+	if (cliProvider && !isCodingAgentProvider(cliProvider)) {
+		return {
+			model: undefined,
+			warning: undefined,
+			error: getCodingAgentProviderError(cliProvider),
 		};
 	}
 
@@ -521,7 +514,7 @@ export async function findInitialModel(options: {
 	}
 
 	// 3. Try saved default from settings
-	if (defaultProvider && defaultModelId) {
+	if (defaultProvider && defaultModelId && isCodingAgentProvider(defaultProvider)) {
 		const found = modelRegistry.find(defaultProvider, defaultModelId);
 		if (found) {
 			model = found;
@@ -533,16 +526,14 @@ export async function findInitialModel(options: {
 	}
 
 	// 4. Try first available model with valid API key
-	const availableModels = await modelRegistry.getAvailable();
+	const availableModels = filterCodingAgentModels(await modelRegistry.getAvailable());
 
 	if (availableModels.length > 0) {
-		// Try to find a default model from known providers
-		for (const provider of Object.keys(defaultModelPerProvider) as KnownProvider[]) {
-			const defaultId = defaultModelPerProvider[provider];
-			const match = availableModels.find((m) => m.provider === provider && m.id === defaultId);
-			if (match) {
-				return { model: match, thinkingLevel: DEFAULT_THINKING_LEVEL, fallbackMessage: undefined };
-			}
+		const match = availableModels.find(
+			(model) => model.provider === CODING_AGENT_PROVIDER && model.id === CODING_AGENT_DEFAULT_MODEL,
+		);
+		if (match) {
+			return { model: match, thinkingLevel: DEFAULT_THINKING_LEVEL, fallbackMessage: undefined };
 		}
 
 		// If no default found, use first available
@@ -563,6 +554,20 @@ export async function restoreModelFromSession(
 	shouldPrintMessages: boolean,
 	modelRegistry: ModelRegistry,
 ): Promise<{ model: Model<Api> | undefined; fallbackMessage: string | undefined }> {
+	if (!isCodingAgentProvider(savedProvider)) {
+		const availableModels = filterCodingAgentModels(await modelRegistry.getAvailable());
+		const fallbackModel =
+			availableModels.find(
+				(model) => model.provider === CODING_AGENT_PROVIDER && model.id === CODING_AGENT_DEFAULT_MODEL,
+			) ?? availableModels[0];
+		return {
+			model: currentModel ?? fallbackModel,
+			fallbackMessage: fallbackModel
+				? `Could not restore model ${savedProvider}/${savedModelId} (provider is no longer supported). Using ${fallbackModel.provider}/${fallbackModel.id}.`
+				: undefined,
+		};
+	}
+
 	const restoredModel = modelRegistry.find(savedProvider, savedModelId);
 
 	// Check if restored model exists and still has auth configured
@@ -594,19 +599,12 @@ export async function restoreModelFromSession(
 	}
 
 	// Try to find any available model
-	const availableModels = await modelRegistry.getAvailable();
+	const availableModels = filterCodingAgentModels(await modelRegistry.getAvailable());
 
 	if (availableModels.length > 0) {
-		// Try to find a default model from known providers
-		let fallbackModel: Model<Api> | undefined;
-		for (const provider of Object.keys(defaultModelPerProvider) as KnownProvider[]) {
-			const defaultId = defaultModelPerProvider[provider];
-			const match = availableModels.find((m) => m.provider === provider && m.id === defaultId);
-			if (match) {
-				fallbackModel = match;
-				break;
-			}
-		}
+		let fallbackModel: Model<Api> | undefined = availableModels.find(
+			(model) => model.provider === CODING_AGENT_PROVIDER && model.id === CODING_AGENT_DEFAULT_MODEL,
+		);
 
 		// If no default found, use first available
 		if (!fallbackModel) {
