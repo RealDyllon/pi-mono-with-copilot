@@ -10,7 +10,7 @@ import {
 	DefaultResourceLoader,
 	type PromptTemplate,
 	SessionManager,
-} from "@mariozechner/pi-coding-agent";
+} from "@realdyllon/tinaca";
 
 // Define custom templates
 const deployTemplate: PromptTemplate = {

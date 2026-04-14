@@ -135,7 +135,7 @@ cp permission-gate.ts ~/.pi/agent/extensions/
 See [docs/extensions.md](../../docs/extensions.md) for full documentation.
 
 ```typescript
-import type { ExtensionAPI } from "@mariozechner/pi-coding-agent";
+import type { ExtensionAPI } from "@realdyllon/tinaca";
 import { Type } from "@sinclair/typebox";
 
 export default function (pi: ExtensionAPI) {

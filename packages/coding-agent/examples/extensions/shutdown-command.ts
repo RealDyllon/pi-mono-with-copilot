@@ -5,7 +5,7 @@
  * Demonstrates how extensions can use ctx.shutdown() to exit pi cleanly.
  */
 
-import type { ExtensionAPI } from "@mariozechner/pi-coding-agent";
+import type { ExtensionAPI } from "@realdyllon/tinaca";
 import { Type } from "@sinclair/typebox";
 
 export default function (pi: ExtensionAPI) {
