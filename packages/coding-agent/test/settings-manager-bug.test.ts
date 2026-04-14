@@ -42,15 +42,15 @@ describe("SettingsManager - External Edit Preservation", () => {
 			settingsPath,
 			JSON.stringify({
 				theme: "dark",
-				packages: ["npm:pi-mcp-adapter"],
+				packages: ["npm:some-pkg"],
 			}),
 		);
 
 		// Pi starts up, loads settings into memory
 		const manager = SettingsManager.create(projectDir, agentDir);
 
-		// At this point, globalSettings.packages = ["npm:pi-mcp-adapter"]
-		expect(manager.getPackages()).toEqual(["npm:pi-mcp-adapter"]);
+		// At this point, globalSettings.packages = ["npm:some-pkg"]
+		expect(manager.getPackages()).toEqual(["npm:some-pkg"]);
 
 		// User externally edits settings.json to remove the package
 		const currentSettings = JSON.parse(readFileSync(settingsPath, "utf-8"));

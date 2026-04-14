@@ -5,7 +5,7 @@
 ### Changed
 
 - Changed the public coding-agent CLI and TUI provider/model surfaces to GitHub Copilot-only, including provider help text, model listing, model selection, and `/login` / `/logout` flows.
-- Added a single MCP toggle in `/settings` that gates the `npm:pi-mcp-adapter` package source and reloads resources when changed.
+- Changed the coding-agent MCP path to stay permanently disabled by removing the `/settings` toggle, stripping `npm:pi-mcp-adapter` from settings, and rejecting attempts to install or persist the adapter package.
 - Changed the GitHub Copilot runtime path to use the official Copilot SDK/CLI flow for session requests, auth status, compaction summaries, and branch summaries while keeping pi-managed local session storage.
 - Changed GitHub Copilot auth storage to use isolated plaintext tinaca local-share files under `~/.local/share/tinaca/`, avoiding repeated macOS Keychain prompts while keeping the browser-based login flow.
 

@@ -4,6 +4,18 @@ export const CODING_AGENT_PROVIDER = "github-copilot";
 export const CODING_AGENT_PROVIDER_NAME = "GitHub Copilot";
 export const CODING_AGENT_DEFAULT_MODEL = "gpt-4o";
 export const CODING_AGENT_MCP_PACKAGE = "npm:pi-mcp-adapter";
+export const CODING_AGENT_MCP_PACKAGE_NAME = "pi-mcp-adapter";
+
+export function isCodingAgentMcpPackageSource(source: string): boolean {
+	if (!source.startsWith("npm:")) {
+		return false;
+	}
+
+	const spec = source.slice("npm:".length).trim();
+	const match = spec.match(/^(@?[^@]+(?:\/[^@]+)?)(?:@.+)?$/);
+	const packageName = match?.[1] ?? spec;
+	return packageName === CODING_AGENT_MCP_PACKAGE_NAME;
+}
 
 export function isCodingAgentProvider(provider: string | undefined): provider is typeof CODING_AGENT_PROVIDER {
 	return provider === CODING_AGENT_PROVIDER;

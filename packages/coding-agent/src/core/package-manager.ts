@@ -8,11 +8,13 @@ import { minimatch } from "minimatch";
 import { CONFIG_DIR_NAME } from "../config.js";
 import { type GitSource, parseGitUrl } from "../utils/git.js";
 import { isLocalPath } from "../utils/paths.js";
+import { isCodingAgentMcpPackageSource } from "./copilot.js";
 import { isStdoutTakenOver } from "./output-guard.js";
 import type { PackageSource, SettingsManager } from "./settings-manager.js";
 
 const NETWORK_TIMEOUT_MS = 10000;
 const UPDATE_CHECK_CONCURRENCY = 4;
+const MCP_DISABLED_ERROR = "MCP is disabled in the coding agent and cannot be enabled.";
 
 function isOfflineModeEnabled(): boolean {
 	const value = process.env.PI_OFFLINE;
@@ -725,7 +727,14 @@ export class DefaultPackageManager implements PackageManager {
 		this.progressCallback = callback;
 	}
 
+	private assertSupportedPackageSource(source: string): void {
+		if (isCodingAgentMcpPackageSource(source)) {
+			throw new Error(MCP_DISABLED_ERROR);
+		}
+	}
+
 	addSourceToSettings(source: string, options?: { local?: boolean }): boolean {
+		this.assertSupportedPackageSource(source);
 		const scope: SourceScope = options?.local ? "project" : "user";
 		const currentSettings =
 			scope === "project" ? this.settingsManager.getProjectSettings() : this.settingsManager.getGlobalSettings();
@@ -895,6 +904,7 @@ export class DefaultPackageManager implements PackageManager {
 	}
 
 	async install(source: string, options?: { local?: boolean }): Promise<void> {
+		this.assertSupportedPackageSource(source);
 		const parsed = this.parseSource(source);
 		const scope: SourceScope = options?.local ? "project" : "user";
 		await this.withProgress("install", source, `Installing ${source}...`, async () => {
