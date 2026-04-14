@@ -1,5 +1,5 @@
 {
-	"name": "@mariozechner/pi-coding-agent",
+	"name": "@realdyllon/tinaca",
 	"version": "0.67.1",
 	"description": "Coding agent CLI with read, bash, edit, write tools and session management",
 	"type": "module",

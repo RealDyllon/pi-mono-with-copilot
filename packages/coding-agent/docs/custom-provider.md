@@ -31,7 +31,7 @@ See these complete provider examples:
 ## Quick Reference
 
 ```typescript
-import type { ExtensionAPI } from "@mariozechner/pi-coding-agent";
+import type { ExtensionAPI } from "@realdyllon/tinaca";
 
 export default function (pi: ExtensionAPI) {
   // Override baseUrl for existing provider
