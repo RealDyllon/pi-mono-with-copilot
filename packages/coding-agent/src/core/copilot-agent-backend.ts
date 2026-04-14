@@ -1,6 +1,5 @@
 import {
 	approveAll,
-	CopilotClient,
 	type CopilotClientOptions,
 	type CopilotSession,
 	type Tool as CopilotTool,
@@ -30,12 +29,14 @@ import type {
 	Usage,
 	UserMessage,
 } from "@mariozechner/pi-ai";
+import { getCopilotHomeDir } from "../config.js";
 import type {
 	AgentBackend,
 	AgentBackendAfterToolCall,
 	AgentBackendBeforeToolCall,
 	AgentBackendEvent,
 } from "./agent-backend.js";
+import { createCopilotClient } from "./copilot-auth.js";
 
 const EMPTY_USAGE: Usage = {
 	input: 0,
@@ -292,7 +293,7 @@ export class CopilotAgentBackend implements AgentBackend {
 	private readonly listeners = new Set<(event: AgentBackendEvent, signal: AbortSignal) => Promise<void> | void>();
 	private readonly steeringQueue: PendingMessageQueue;
 	private readonly followUpQueue: PendingMessageQueue;
-	private readonly client: CopilotClient;
+	private readonly client: ReturnType<typeof createCopilotClient>;
 	private session?: CopilotSession;
 	private sessionCreated = false;
 	private sessionUnsubscribers: Array<() => void> = [];
@@ -315,10 +316,8 @@ export class CopilotAgentBackend implements AgentBackend {
 		this.sessionId = options.sessionId;
 		void options.toolExecution satisfies ToolExecutionMode | undefined;
 		this.transport = options.initialState?.model ? "sse" : "auto";
-		this.client = new CopilotClient({
+		this.client = createCopilotClient(this.cwd, {
 			...(options.clientOptions ?? {}),
-			cwd: this.cwd,
-			telemetry: undefined,
 		});
 	}
 
@@ -548,6 +547,7 @@ export class CopilotAgentBackend implements AgentBackend {
 			sessionId: this.sessionId,
 			model: this.stateImpl.model.id,
 			reasoningEffort: mapThinkingLevel(this.stateImpl.thinkingLevel),
+			configDir: getCopilotHomeDir(),
 			systemMessage: {
 				mode: "replace",
 				content: this.stateImpl.systemPrompt,

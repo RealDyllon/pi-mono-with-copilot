@@ -187,6 +187,7 @@ const pkg = JSON.parse(readFileSync(getPackageJsonPath(), "utf-8"));
 export const APP_NAME: string = pkg.piConfig?.name || "pi";
 export const CONFIG_DIR_NAME: string = pkg.piConfig?.configDir || ".pi";
 export const VERSION: string = pkg.version;
+export const LOCAL_SHARE_DIR_NAME = "tinaca";
 
 // e.g., PI_CODING_AGENT_DIR or TAU_CODING_AGENT_DIR
 export const ENV_AGENT_DIR = `${APP_NAME.toUpperCase()}_CODING_AGENT_DIR`;
@@ -225,9 +226,24 @@ export function getModelsPath(): string {
 	return join(getAgentDir(), "models.json");
 }
 
+/** Get path to tinaca local share directory */
+export function getLocalShareDir(): string {
+	return join(homedir(), ".local", "share", LOCAL_SHARE_DIR_NAME);
+}
+
 /** Get path to auth.json */
 export function getAuthPath(): string {
-	return join(getAgentDir(), "auth.json");
+	return join(getLocalShareDir(), "auth.json");
+}
+
+/** Get path to isolated Copilot CLI home directory */
+export function getCopilotHomeDir(): string {
+	return join(getLocalShareDir(), "copilot");
+}
+
+/** Get path to isolated Copilot CLI config.json */
+export function getCopilotConfigPath(): string {
+	return join(getCopilotHomeDir(), "config.json");
 }
 
 /** Get path to settings.json */

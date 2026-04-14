@@ -40,7 +40,7 @@ import { spawn, spawnSync } from "child_process";
 import {
 	APP_NAME,
 	getAgentDir,
-	getAuthPath,
+	getCopilotHomeDir,
 	getDebugLogPath,
 	getShareViewerUrl,
 	getUpdateInstruction,
@@ -49,7 +49,7 @@ import {
 import { type AgentSession, type AgentSessionEvent, parseSkillBlock } from "../../core/agent-session.js";
 import type { AgentSessionRuntime } from "../../core/agent-session-runtime.js";
 import { CODING_AGENT_PROVIDER, CODING_AGENT_PROVIDER_NAME, filterCodingAgentModels } from "../../core/copilot.js";
-import { syncCopilotRuntimeAuth } from "../../core/copilot-auth.js";
+import { getCopilotCliEnv, syncCopilotRuntimeAuth } from "../../core/copilot-auth.js";
 import type {
 	ExtensionContext,
 	ExtensionRunner,
@@ -3990,7 +3990,7 @@ export class InteractiveMode {
 		};
 
 		try {
-			dialog.showWaiting("Starting GitHub Copilot login in the official Copilot CLI...");
+			dialog.showWaiting("Starting GitHub Copilot browser login with tinaca local auth storage...");
 			await this.runCopilotCliCommand(
 				["login"],
 				(line) => {
@@ -4007,7 +4007,7 @@ export class InteractiveMode {
 			this.showStatus(
 				status.isAuthenticated
 					? `Logged in to ${providerName}${status.login ? ` as ${status.login}` : ""}.`
-					: `${providerName} login command completed, but authentication was not detected. Check ${getAuthPath()} and your Copilot CLI setup.`,
+					: `${providerName} login command completed, but authentication was not detected. Check ${getCopilotHomeDir()} and your Copilot CLI setup.`,
 			);
 		} catch (error: unknown) {
 			restoreEditor();
@@ -4026,7 +4026,7 @@ export class InteractiveMode {
 		await new Promise<void>((resolve, reject) => {
 			const child = spawn("copilot", args, {
 				cwd: process.cwd(),
-				env: process.env,
+				env: getCopilotCliEnv(),
 				stdio: ["ignore", "pipe", "pipe"],
 			});
 

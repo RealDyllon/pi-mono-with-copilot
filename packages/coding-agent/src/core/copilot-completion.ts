@@ -1,4 +1,6 @@
-import { approveAll, CopilotClient } from "@github/copilot-sdk";
+import { approveAll } from "@github/copilot-sdk";
+import { getCopilotHomeDir } from "../config.js";
+import { createCopilotClient } from "./copilot-auth.js";
 
 export interface CopilotCompletionOptions {
 	cwd: string;
@@ -17,11 +19,12 @@ export interface CopilotCompletionResult {
 }
 
 export async function completeWithCopilotSdk(options: CopilotCompletionOptions): Promise<CopilotCompletionResult> {
-	const client = new CopilotClient({ cwd: options.cwd, telemetry: undefined });
+	const client = createCopilotClient(options.cwd);
 	await client.start();
 	const session = await client.createSession({
 		model: options.model,
 		reasoningEffort: options.reasoningEffort,
+		configDir: getCopilotHomeDir(),
 		systemMessage: { mode: "replace", content: options.systemPrompt },
 		tools: [],
 		availableTools: [],
