@@ -104,6 +104,8 @@ Pi's public CLI and TUI are GitHub Copilot-only. Authenticate with `/login` or s
 
 The GitHub Copilot request path uses the official `@github/copilot-sdk` runtime, while pi keeps local session storage, tree navigation, and package/resource management.
 
+When you use `/login`, Copilot CLI state is isolated under `~/.local/share/tinaca/copilot`, and tinaca stores its own auth file at `~/.local/share/tinaca/auth.json`.
+
 See [docs/providers.md](docs/providers.md) for detailed setup instructions.
 
 **Custom providers & models:** The published coding-agent CLI does not expose custom provider selection in its public UX. If you need extra capabilities, add them through [extensions](#extensions), [skills](#skills), or [pi packages](#pi-packages).
