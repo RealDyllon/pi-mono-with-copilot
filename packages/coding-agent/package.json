@@ -39,6 +39,7 @@
 		"prepublishOnly": "npm run clean && npm run build"
 	},
 	"dependencies": {
+		"@github/copilot-sdk": "^0.2.2",
 		"@mariozechner/jiti": "^2.6.2",
 		"@mariozechner/pi-agent-core": "^0.67.1",
 		"@mariozechner/pi-ai": "^0.67.1",
