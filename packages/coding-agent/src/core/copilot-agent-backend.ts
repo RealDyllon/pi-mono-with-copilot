@@ -566,6 +566,7 @@ export class CopilotAgentBackend implements AgentBackend {
 			name: tool.name,
 			description: tool.description,
 			parameters: tool.parameters as Record<string, unknown>,
+			overridesBuiltInTool: true,
 			handler: async (args) => {
 				const currentRun = this.activeRun;
 				const assistantMessage = currentRun?.assistantMessage ?? createAssistantMessage(this.stateImpl.model);
