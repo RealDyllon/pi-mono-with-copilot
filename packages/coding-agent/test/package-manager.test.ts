@@ -550,6 +550,20 @@ Content`,
 	});
 
 	describe("settings source normalization", () => {
+		it("should reject persisting the MCP adapter package", async () => {
+			await expect(packageManager.installAndPersist("npm:pi-mcp-adapter")).rejects.toThrow(
+				"MCP is disabled in the coding agent and cannot be enabled.",
+			);
+			expect(settingsManager.getGlobalSettings().packages ?? []).toEqual([]);
+		});
+
+		it("should reject adding the MCP adapter package to settings", () => {
+			expect(() => packageManager.addSourceToSettings("npm:pi-mcp-adapter@1.2.3")).toThrow(
+				"MCP is disabled in the coding agent and cannot be enabled.",
+			);
+			expect(settingsManager.getGlobalSettings().packages ?? []).toEqual([]);
+		});
+
 		it("should store global local packages relative to agent settings base", () => {
 			const pkgDir = join(tempDir, "packages", "local-global-pkg");
 			mkdirSync(join(pkgDir, "extensions"), { recursive: true });

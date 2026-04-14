@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "fs";
 import { dirname, join } from "path";
 import lockfile from "proper-lockfile";
 import { CONFIG_DIR_NAME, getAgentDir } from "../config.js";
-import { CODING_AGENT_MCP_PACKAGE } from "./copilot.js";
+import { isCodingAgentMcpPackageSource } from "./copilot.js";
 
 export interface CompactionSettings {
 	enabled?: boolean; // default: true
@@ -104,11 +104,19 @@ function getPackageSourceValue(pkg: PackageSource): string {
 }
 
 function isMcpPackageSource(pkg: PackageSource): boolean {
-	return getPackageSourceValue(pkg) === CODING_AGENT_MCP_PACKAGE;
+	return isCodingAgentMcpPackageSource(getPackageSourceValue(pkg));
+}
+
+function sanitizePackageSources(packages: PackageSource[] | undefined): PackageSource[] | undefined {
+	if (!packages) {
+		return packages;
+	}
+
+	return packages.filter((pkg) => !isMcpPackageSource(pkg));
 }
 
 /** Deep merge settings: project/overrides take precedence, nested objects merge recursively */
-function deepMergeSettings(base: Settings, overrides: Settings): Settings {
+function deepMergeSettings(base: Settings, overrides: Partial<Settings>): Settings {
 	const result: Settings = { ...base };
 
 	for (const key of Object.keys(overrides) as (keyof Settings)[]) {
@@ -256,8 +264,8 @@ export class SettingsManager {
 		initialErrors: SettingsError[] = [],
 	) {
 		this.storage = storage;
-		this.globalSettings = initialGlobal;
-		this.projectSettings = initialProject;
+		this.globalSettings = SettingsManager.sanitizeSettings(initialGlobal);
+		this.projectSettings = SettingsManager.sanitizeSettings(initialProject);
 		this.globalSettingsLoadError = globalLoadError;
 		this.projectSettingsLoadError = projectLoadError;
 		this.errors = [...initialErrors];
@@ -323,6 +331,14 @@ export class SettingsManager {
 		}
 	}
 
+	private static sanitizeSettings<T extends Partial<Settings>>(settings: T): T {
+		const sanitized: Partial<Settings> = { ...settings };
+		if (Array.isArray(settings.packages)) {
+			sanitized.packages = sanitizePackageSources(settings.packages);
+		}
+		return sanitized as T;
+	}
+
 	/** Migrate old settings format to new format */
 	private static migrateSettings(settings: Record<string, unknown>): Settings {
 		// Migrate queueMode -> steeringMode
@@ -358,7 +374,7 @@ export class SettingsManager {
 			}
 		}
 
-		return settings as Settings;
+		return SettingsManager.sanitizeSettings(settings as Settings);
 	}
 
 	getGlobalSettings(): Settings {
@@ -373,7 +389,7 @@ export class SettingsManager {
 		await this.writeQueue;
 		const globalLoad = SettingsManager.tryLoadFromStorage(this.storage, "global");
 		if (!globalLoad.error) {
-			this.globalSettings = globalLoad.settings;
+			this.globalSettings = SettingsManager.sanitizeSettings(globalLoad.settings);
 			this.globalSettingsLoadError = null;
 		} else {
 			this.globalSettingsLoadError = globalLoad.error;
@@ -387,7 +403,7 @@ export class SettingsManager {
 
 		const projectLoad = SettingsManager.tryLoadFromStorage(this.storage, "project");
 		if (!projectLoad.error) {
-			this.projectSettings = projectLoad.settings;
+			this.projectSettings = SettingsManager.sanitizeSettings(projectLoad.settings);
 			this.projectSettingsLoadError = null;
 		} else {
 			this.projectSettingsLoadError = projectLoad.error;
@@ -399,7 +415,7 @@ export class SettingsManager {
 
 	/** Apply additional overrides on top of current settings */
 	applyOverrides(overrides: Partial<Settings>): void {
-		this.settings = deepMergeSettings(this.settings, overrides);
+		this.settings = deepMergeSettings(this.settings, SettingsManager.sanitizeSettings(overrides));
 	}
 
 	/** Mark a global field as modified during this session */
@@ -507,7 +523,7 @@ export class SettingsManager {
 	}
 
 	private saveProjectSettings(settings: Settings): void {
-		this.projectSettings = structuredClone(settings);
+		this.projectSettings = SettingsManager.sanitizeSettings(structuredClone(settings));
 		this.settings = deepMergeSettings(this.globalSettings, this.projectSettings);
 
 		if (this.projectSettingsLoadError) {
@@ -757,20 +773,20 @@ export class SettingsManager {
 	}
 
 	getEnableMcp(): boolean {
-		return (this.settings.packages ?? []).some(isMcpPackageSource);
+		return false;
 	}
 
-	setEnableMcp(enabled: boolean): void {
-		const nextGlobalPackages = (this.globalSettings.packages ?? []).filter((pkg) => !isMcpPackageSource(pkg));
+	setEnableMcp(_enabled: boolean): void {
+		const currentGlobalPackages = this.globalSettings.packages ?? [];
+		const nextGlobalPackages = sanitizePackageSources(currentGlobalPackages) ?? [];
 		const currentProjectPackages = this.projectSettings.packages ?? [];
-		const nextProjectPackages = currentProjectPackages.filter((pkg) => !isMcpPackageSource(pkg));
+		const nextProjectPackages = sanitizePackageSources(currentProjectPackages) ?? [];
 
-		if (enabled) {
-			nextGlobalPackages.push(CODING_AGENT_MCP_PACKAGE);
+		if (nextGlobalPackages.length !== currentGlobalPackages.length) {
+			this.globalSettings.packages = nextGlobalPackages;
+			this.markModified("packages");
+			this.save();
 		}
-
-		this.globalSettings.packages = nextGlobalPackages;
-		this.markModified("packages");
 
 		if (nextProjectPackages.length !== currentProjectPackages.length) {
 			const projectSettings = structuredClone(this.projectSettings);
@@ -778,23 +794,21 @@ export class SettingsManager {
 			this.markProjectModified("packages");
 			this.saveProjectSettings(projectSettings);
 		}
-
-		this.save();
 	}
 
 	getPackages(): PackageSource[] {
-		return [...(this.settings.packages ?? [])];
+		return [...(sanitizePackageSources(this.settings.packages) ?? [])];
 	}
 
 	setPackages(packages: PackageSource[]): void {
-		this.globalSettings.packages = packages;
+		this.globalSettings.packages = sanitizePackageSources(packages) ?? [];
 		this.markModified("packages");
 		this.save();
 	}
 
 	setProjectPackages(packages: PackageSource[]): void {
 		const projectSettings = structuredClone(this.projectSettings);
-		projectSettings.packages = packages;
+		projectSettings.packages = sanitizePackageSources(packages) ?? [];
 		this.markProjectModified("packages");
 		this.saveProjectSettings(projectSettings);
 	}

@@ -146,7 +146,7 @@ Type `/` in the editor to trigger commands. [Extensions](#extensions) can regist
 | `/login`, `/logout` | GitHub Copilot authentication |
 | `/model` | Switch models |
 | `/scoped-models` | Enable/disable models for Ctrl+P cycling |
-| `/settings` | Thinking level, theme, message delivery, transport, MCP |
+| `/settings` | Thinking level, theme, message delivery, transport |
 | `/resume` | Pick from previous sessions |
 | `/new` | Start a new session |
 | `/name <name>` | Set session display name |
@@ -249,7 +249,7 @@ See [docs/settings.md](docs/settings.md) for all options.
 
 Telemetry is disabled in the coding-agent CLI path.
 
-Use the `/settings` MCP toggle to enable or disable the `npm:pi-mcp-adapter` package. Toggling it reloads resources immediately.
+The built-in coding-agent path keeps MCP disabled.
 
 ---
 
@@ -421,7 +421,7 @@ See [docs/rpc.md](docs/rpc.md) for the protocol.
 
 Pi is aggressively extensible so it doesn't have to dictate your workflow. Features that other tools bake in can be built with [extensions](#extensions), [skills](#skills), or installed from third-party [pi packages](#pi-packages). This keeps the core minimal while letting you shape pi to fit how you work.
 
-**MCP stays optional.** Keep it off by default, or enable the MCP adapter package from `/settings` when you explicitly want MCP-backed capabilities.
+**MCP is disabled in the built-in coding-agent path.** Use extensions or a different integration if you need MCP-backed capabilities.
 
 **No sub-agents.** There's many ways to do this. Spawn pi instances via tmux, or build your own with [extensions](#extensions), or install a package that does it your way.
 

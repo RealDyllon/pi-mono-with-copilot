@@ -152,6 +152,53 @@ describe("SettingsManager", () => {
 				skills: [],
 			});
 		});
+
+		it("should strip MCP package sources when loading settings", () => {
+			const settingsPath = join(agentDir, "settings.json");
+			const projectSettingsPath = join(projectDir, ".pi", "settings.json");
+			writeFileSync(
+				settingsPath,
+				JSON.stringify({
+					packages: ["npm:pi-mcp-adapter", "npm:allowed-package"],
+				}),
+			);
+			writeFileSync(
+				projectSettingsPath,
+				JSON.stringify({
+					packages: ["npm:pi-mcp-adapter@1.2.3", "npm:project-package"],
+				}),
+			);
+
+			const manager = SettingsManager.create(projectDir, agentDir);
+
+			expect(manager.getGlobalSettings().packages).toEqual(["npm:allowed-package"]);
+			expect(manager.getProjectSettings().packages).toEqual(["npm:project-package"]);
+			expect(manager.getPackages()).toEqual(["npm:project-package"]);
+			expect(manager.getEnableMcp()).toBe(false);
+		});
+
+		it("should strip MCP package sources from setPackages and setProjectPackages", () => {
+			const manager = SettingsManager.inMemory();
+
+			manager.setPackages(["npm:pi-mcp-adapter", "npm:allowed-package"]);
+			manager.setProjectPackages(["npm:pi-mcp-adapter@1.2.3", "npm:project-package"]);
+
+			expect(manager.getGlobalSettings().packages).toEqual(["npm:allowed-package"]);
+			expect(manager.getProjectSettings().packages).toEqual(["npm:project-package"]);
+			expect(manager.getPackages()).toEqual(["npm:project-package"]);
+			expect(manager.getEnableMcp()).toBe(false);
+		});
+
+		it("should keep MCP disabled when explicitly enabled", () => {
+			const manager = SettingsManager.inMemory({
+				packages: ["npm:allowed-package"],
+			});
+
+			manager.setEnableMcp(true);
+
+			expect(manager.getEnableMcp()).toBe(false);
+			expect(manager.getGlobalSettings().packages).toEqual(["npm:allowed-package"]);
+		});
 	});
 
 	describe("reload", () => {
