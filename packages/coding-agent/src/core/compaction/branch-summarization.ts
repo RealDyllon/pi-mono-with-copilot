@@ -8,6 +8,8 @@
 import type { AgentMessage } from "@mariozechner/pi-agent-core";
 import type { Model } from "@mariozechner/pi-ai";
 import { completeSimple } from "@mariozechner/pi-ai";
+import { CODING_AGENT_PROVIDER } from "../copilot.js";
+import { completeWithCopilotSdk } from "../copilot-completion.js";
 import {
 	convertToLlm,
 	createBranchSummaryMessage,
@@ -66,7 +68,7 @@ export interface GenerateBranchSummaryOptions {
 	/** Model to use for summarization */
 	model: Model<any>;
 	/** API key for the model */
-	apiKey: string;
+	apiKey?: string;
 	/** Request headers for the model */
 	headers?: Record<string, string>;
 	/** Abort signal for cancellation */
@@ -77,6 +79,8 @@ export interface GenerateBranchSummaryOptions {
 	replaceInstructions?: boolean;
 	/** Tokens reserved for prompt + LLM response (default 16384) */
 	reserveTokens?: number;
+	/** Working directory for SDK-backed Copilot completions */
+	cwd?: string;
 }
 
 // ============================================================================
@@ -284,7 +288,16 @@ export async function generateBranchSummary(
 	entries: SessionEntry[],
 	options: GenerateBranchSummaryOptions,
 ): Promise<BranchSummaryResult> {
-	const { model, apiKey, headers, signal, customInstructions, replaceInstructions, reserveTokens = 16384 } = options;
+	const {
+		model,
+		apiKey,
+		headers,
+		signal,
+		customInstructions,
+		replaceInstructions,
+		reserveTokens = 16384,
+		cwd,
+	} = options;
 
 	// Token budget = context window minus reserved space for prompt + response
 	const contextWindow = model.contextWindow || 128000;
@@ -321,24 +334,42 @@ export async function generateBranchSummary(
 	];
 
 	// Call LLM for summarization
-	const response = await completeSimple(
-		model,
-		{ systemPrompt: SUMMARIZATION_SYSTEM_PROMPT, messages: summarizationMessages },
-		{ apiKey, headers, signal, maxTokens: 2048 },
-	);
+	let summary: string;
+	if (model.provider === CODING_AGENT_PROVIDER) {
+		const response = await completeWithCopilotSdk({
+			cwd: cwd ?? process.cwd(),
+			model: model.id,
+			systemPrompt: SUMMARIZATION_SYSTEM_PROMPT,
+			prompt: promptText,
+			signal,
+			maxTokens: 2048,
+		});
+		if (response.aborted) {
+			return { aborted: true };
+		}
+		if (response.error) {
+			return { error: response.error };
+		}
+		summary = response.text;
+	} else {
+		const response = await completeSimple(
+			model,
+			{ systemPrompt: SUMMARIZATION_SYSTEM_PROMPT, messages: summarizationMessages },
+			{ apiKey, headers, signal, maxTokens: 2048 },
+		);
 
-	// Check if aborted or errored
-	if (response.stopReason === "aborted") {
-		return { aborted: true };
-	}
-	if (response.stopReason === "error") {
-		return { error: response.errorMessage || "Summarization failed" };
-	}
+		if (response.stopReason === "aborted") {
+			return { aborted: true };
+		}
+		if (response.stopReason === "error") {
+			return { error: response.errorMessage || "Summarization failed" };
+		}
 
-	let summary = response.content
-		.filter((c): c is { type: "text"; text: string } => c.type === "text")
-		.map((c) => c.text)
-		.join("\n");
+		summary = response.content
+			.filter((c): c is { type: "text"; text: string } => c.type === "text")
+			.map((c) => c.text)
+			.join("\n");
+	}
 
 	// Prepend preamble to provide context about the branch summary
 	summary = BRANCH_SUMMARY_PREAMBLE + summary;

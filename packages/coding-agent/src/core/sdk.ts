@@ -5,6 +5,9 @@ import { getAgentDir, getDocsPath } from "../config.js";
 import type { AgentBackend } from "./agent-backend.js";
 import { AgentSession } from "./agent-session.js";
 import { AuthStorage } from "./auth-storage.js";
+import { CODING_AGENT_PROVIDER } from "./copilot.js";
+import { createCopilotAgentBackend } from "./copilot-agent-backend.js";
+import { syncCopilotRuntimeAuth } from "./copilot-auth.js";
 import { DEFAULT_THINKING_LEVEL } from "./defaults.js";
 import type { ExtensionRunner, LoadExtensionsResult, SessionStartEvent, ToolDefinition } from "./extensions/index.js";
 import { createLegacyAgentBackend } from "./legacy-agent-backend.js";
@@ -177,6 +180,7 @@ export async function createAgentSession(options: CreateAgentSessionOptions = {}
 	const authPath = options.agentDir ? join(agentDir, "auth.json") : undefined;
 	const modelsPath = options.agentDir ? join(agentDir, "models.json") : undefined;
 	const authStorage = options.authStorage ?? AuthStorage.create(authPath);
+	await syncCopilotRuntimeAuth(authStorage, cwd);
 	const modelRegistry = options.modelRegistry ?? ModelRegistry.create(authStorage, modelsPath);
 
 	const settingsManager = options.settingsManager ?? SettingsManager.create(cwd, agentDir);
@@ -290,44 +294,58 @@ export async function createAgentSession(options: CreateAgentSessionOptions = {}
 
 	const extensionRunnerRef: { current?: ExtensionRunner } = {};
 
-	agent = createLegacyAgentBackend({
-		initialState: {
-			systemPrompt: "",
-			model,
-			thinkingLevel,
-			tools: [],
-		},
-		convertToLlm: convertToLlmWithBlockImages,
-		streamFn: async (model, context, options) => {
-			const auth = await modelRegistry.getApiKeyAndHeaders(model);
-			if (!auth.ok) {
-				throw new Error(auth.error);
-			}
-			return streamSimple(model, context, {
-				...options,
-				apiKey: auth.apiKey,
-				headers: auth.headers || options?.headers ? { ...auth.headers, ...options?.headers } : undefined,
-			});
-		},
-		onPayload: async (payload, _model) => {
-			const runner = extensionRunnerRef.current;
-			if (!runner?.hasHandlers("before_provider_request")) {
-				return payload;
-			}
-			return runner.emitBeforeProviderRequest(payload);
-		},
-		sessionId: sessionManager.getSessionId(),
-		transformContext: async (messages) => {
-			const runner = extensionRunnerRef.current;
-			if (!runner) return messages;
-			return runner.emitContext(messages);
-		},
-		steeringMode: settingsManager.getSteeringMode(),
-		followUpMode: settingsManager.getFollowUpMode(),
-		transport: settingsManager.getTransport(),
-		thinkingBudgets: settingsManager.getThinkingBudgets(),
-		maxRetryDelayMs: settingsManager.getRetrySettings().maxDelayMs,
-	});
+	agent =
+		model?.provider === CODING_AGENT_PROVIDER
+			? createCopilotAgentBackend({
+					initialState: {
+						systemPrompt: "",
+						model,
+						thinkingLevel,
+						tools: [],
+					},
+					sessionId: sessionManager.getSessionId(),
+					cwd,
+					steeringMode: settingsManager.getSteeringMode(),
+					followUpMode: settingsManager.getFollowUpMode(),
+				})
+			: createLegacyAgentBackend({
+					initialState: {
+						systemPrompt: "",
+						model,
+						thinkingLevel,
+						tools: [],
+					},
+					convertToLlm: convertToLlmWithBlockImages,
+					streamFn: async (model, context, options) => {
+						const auth = await modelRegistry.getApiKeyAndHeaders(model);
+						if (!auth.ok) {
+							throw new Error(auth.error);
+						}
+						return streamSimple(model, context, {
+							...options,
+							apiKey: auth.apiKey,
+							headers: auth.headers || options?.headers ? { ...auth.headers, ...options?.headers } : undefined,
+						});
+					},
+					onPayload: async (payload, _model) => {
+						const runner = extensionRunnerRef.current;
+						if (!runner?.hasHandlers("before_provider_request")) {
+							return payload;
+						}
+						return runner.emitBeforeProviderRequest(payload);
+					},
+					sessionId: sessionManager.getSessionId(),
+					transformContext: async (messages) => {
+						const runner = extensionRunnerRef.current;
+						if (!runner) return messages;
+						return runner.emitContext(messages);
+					},
+					steeringMode: settingsManager.getSteeringMode(),
+					followUpMode: settingsManager.getFollowUpMode(),
+					transport: settingsManager.getTransport(),
+					thinkingBudgets: settingsManager.getThinkingBudgets(),
+					maxRetryDelayMs: settingsManager.getRetrySettings().maxDelayMs,
+				});
 
 	// Restore messages if session has existing data
 	if (hasExistingSession) {

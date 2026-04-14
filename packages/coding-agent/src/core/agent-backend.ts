@@ -25,6 +25,7 @@ export type AgentBackendAfterToolCall = (
 ) => Promise<AfterToolCallResult | undefined>;
 
 export interface AgentBackend {
+	readonly kind?: "legacy" | "copilot-sdk";
 	state: AgentBackendState;
 	beforeToolCall?: AgentBackendBeforeToolCall;
 	afterToolCall?: AgentBackendAfterToolCall;
@@ -38,6 +39,7 @@ export interface AgentBackend {
 	continue(): Promise<void>;
 	steer(message: AgentBackendMessage): void;
 	followUp(message: AgentBackendMessage): void;
+	replaceMessages?(messages: AgentBackendMessage[]): void;
 	clearAllQueues(): void;
 	hasQueuedMessages(): boolean;
 	abort(): void;

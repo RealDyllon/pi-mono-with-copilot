@@ -184,6 +184,7 @@ export class InMemoryAuthStorageBackend implements AuthStorageBackend {
 export class AuthStorage {
 	private data: AuthStorageData = {};
 	private runtimeOverrides: Map<string, string> = new Map();
+	private runtimeAuthProviders: Set<string> = new Set();
 	private fallbackResolver?: (provider: string) => string | undefined;
 	private loadError: Error | null = null;
 	private errors: Error[] = [];
@@ -219,6 +220,14 @@ export class AuthStorage {
 	 */
 	removeRuntimeApiKey(provider: string): void {
 		this.runtimeOverrides.delete(provider);
+	}
+
+	setRuntimeAuthState(provider: string, authenticated: boolean): void {
+		if (authenticated) {
+			this.runtimeAuthProviders.add(provider);
+			return;
+		}
+		this.runtimeAuthProviders.delete(provider);
 	}
 
 	/**
@@ -323,6 +332,7 @@ export class AuthStorage {
 	 */
 	hasAuth(provider: string): boolean {
 		if (this.runtimeOverrides.has(provider)) return true;
+		if (this.runtimeAuthProviders.has(provider)) return true;
 		if (this.data[provider]) return true;
 		if (getEnvApiKey(provider)) return true;
 		if (this.fallbackResolver?.(provider)) return true;

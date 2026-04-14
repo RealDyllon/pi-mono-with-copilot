@@ -430,6 +430,14 @@ export class AgentSession {
 		});
 	}
 
+	private _replaceAgentMessages(messages: AgentMessage[]): void {
+		if (this.agent.replaceMessages) {
+			this.agent.replaceMessages(messages);
+			return;
+		}
+		this.agent.state.messages = messages;
+	}
+
 	// Track last assistant message for auto-compaction check
 	private _lastAssistantMessage: AssistantMessage | undefined = undefined;
 
@@ -1592,7 +1600,11 @@ export class AgentSession {
 				throw new Error("No model selected");
 			}
 
-			const { apiKey, headers } = await this._getRequiredRequestAuth(this.model);
+			const requestAuth =
+				this.model.provider === "github-copilot"
+					? { apiKey: undefined, headers: undefined }
+					: await this._getRequiredRequestAuth(this.model);
+			const { apiKey, headers } = requestAuth;
 
 			const pathEntries = this.sessionManager.getBranch();
 			const settings = this.settingsManager.getCompactionSettings();
@@ -1649,6 +1661,7 @@ export class AgentSession {
 					headers,
 					customInstructions,
 					this._compactionAbortController.signal,
+					this._cwd,
 				);
 				summary = result.summary;
 				firstKeptEntryId = result.firstKeptEntryId;
@@ -1663,7 +1676,7 @@ export class AgentSession {
 			this.sessionManager.appendCompaction(summary, firstKeptEntryId, tokensBefore, details, fromExtension);
 			const newEntries = this.sessionManager.getEntries();
 			const sessionContext = this.sessionManager.buildSessionContext();
-			this.agent.state.messages = sessionContext.messages;
+			this._replaceAgentMessages(sessionContext.messages);
 
 			// Get the saved compaction entry for the extension event
 			const savedCompactionEntry = newEntries.find((e) => e.type === "compaction" && e.summary === summary) as
@@ -1782,7 +1795,7 @@ export class AgentSession {
 			// but we don't want it in context for the retry)
 			const messages = this.agent.state.messages;
 			if (messages.length > 0 && messages[messages.length - 1].role === "assistant") {
-				this.agent.state.messages = messages.slice(0, -1);
+				this._replaceAgentMessages(messages.slice(0, -1));
 			}
 			await this._runAutoCompaction("overflow", true);
 			return;
@@ -1837,8 +1850,11 @@ export class AgentSession {
 				return;
 			}
 
-			const authResult = await this._modelRegistry.getApiKeyAndHeaders(this.model);
-			if (!authResult.ok || !authResult.apiKey) {
+			const authResult =
+				this.model.provider === "github-copilot"
+					? { ok: true as const, apiKey: undefined, headers: undefined }
+					: await this._modelRegistry.getApiKeyAndHeaders(this.model);
+			if (!authResult.ok) {
 				this._emit({
 					type: "compaction_end",
 					reason,
@@ -1913,6 +1929,7 @@ export class AgentSession {
 					headers,
 					undefined,
 					this._autoCompactionAbortController.signal,
+					this._cwd,
 				);
 				summary = compactResult.summary;
 				firstKeptEntryId = compactResult.firstKeptEntryId;
@@ -1934,7 +1951,7 @@ export class AgentSession {
 			this.sessionManager.appendCompaction(summary, firstKeptEntryId, tokensBefore, details, fromExtension);
 			const newEntries = this.sessionManager.getEntries();
 			const sessionContext = this.sessionManager.buildSessionContext();
-			this.agent.state.messages = sessionContext.messages;
+			this._replaceAgentMessages(sessionContext.messages);
 
 			// Get the saved compaction entry for the extension event
 			const savedCompactionEntry = newEntries.find((e) => e.type === "compaction" && e.summary === summary) as
@@ -1961,7 +1978,7 @@ export class AgentSession {
 				const messages = this.agent.state.messages;
 				const lastMsg = messages[messages.length - 1];
 				if (lastMsg?.role === "assistant" && (lastMsg as AssistantMessage).stopReason === "error") {
-					this.agent.state.messages = messages.slice(0, -1);
+					this._replaceAgentMessages(messages.slice(0, -1));
 				}
 
 				setTimeout(() => {
@@ -2439,7 +2456,7 @@ export class AgentSession {
 		// Remove error message from agent state (keep in session for history)
 		const messages = this.agent.state.messages;
 		if (messages.length > 0 && messages[messages.length - 1].role === "assistant") {
-			this.agent.state.messages = messages.slice(0, -1);
+			this._replaceAgentMessages(messages.slice(0, -1));
 		}
 
 		// Wait with exponential backoff (abortable)
@@ -2726,7 +2743,11 @@ export class AgentSession {
 		let summaryDetails: unknown;
 		if (options.summarize && entriesToSummarize.length > 0 && !extensionSummary) {
 			const model = this.model!;
-			const { apiKey, headers } = await this._getRequiredRequestAuth(model);
+			const requestAuth =
+				model.provider === "github-copilot"
+					? { apiKey: undefined, headers: undefined }
+					: await this._getRequiredRequestAuth(model);
+			const { apiKey, headers } = requestAuth;
 			const branchSummarySettings = this.settingsManager.getBranchSummarySettings();
 			const result = await generateBranchSummary(entriesToSummarize, {
 				model,
@@ -2736,6 +2757,7 @@ export class AgentSession {
 				customInstructions,
 				replaceInstructions,
 				reserveTokens: branchSummarySettings.reserveTokens,
+				cwd: this._cwd,
 			});
 			this._branchSummaryAbortController = undefined;
 			if (result.aborted) {
@@ -2804,7 +2826,7 @@ export class AgentSession {
 
 		// Update agent state
 		const sessionContext = this.sessionManager.buildSessionContext();
-		this.agent.state.messages = sessionContext.messages;
+		this._replaceAgentMessages(sessionContext.messages);
 
 		// Emit session_tree event
 		if (this._extensionRunner) {

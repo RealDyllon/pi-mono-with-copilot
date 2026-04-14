@@ -10,6 +10,7 @@ import type {
 
 export class LegacyAgentBackend implements AgentBackend {
 	private readonly agent: Agent;
+	readonly kind = "legacy" as const;
 
 	constructor(options: AgentOptions) {
 		this.agent = new Agent(options);
@@ -89,6 +90,10 @@ export class LegacyAgentBackend implements AgentBackend {
 
 	followUp(message: AgentMessage): void {
 		this.agent.followUp(message);
+	}
+
+	replaceMessages(messages: AgentMessage[]): void {
+		this.agent.state.messages = messages;
 	}
 
 	clearAllQueues(): void {

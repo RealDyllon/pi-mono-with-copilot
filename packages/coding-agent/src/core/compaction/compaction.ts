@@ -8,6 +8,8 @@
 import type { AgentMessage } from "@mariozechner/pi-agent-core";
 import type { AssistantMessage, Model, Usage } from "@mariozechner/pi-ai";
 import { completeSimple } from "@mariozechner/pi-ai";
+import { CODING_AGENT_PROVIDER } from "../copilot.js";
+import { completeWithCopilotSdk } from "../copilot-completion.js";
 import {
 	convertToLlm,
 	createBranchSummaryMessage,
@@ -531,11 +533,12 @@ export async function generateSummary(
 	currentMessages: AgentMessage[],
 	model: Model<any>,
 	reserveTokens: number,
-	apiKey: string,
+	apiKey: string | undefined,
 	headers?: Record<string, string>,
 	signal?: AbortSignal,
 	customInstructions?: string,
 	previousSummary?: string,
+	cwd?: string,
 ): Promise<string> {
 	const maxTokens = Math.floor(0.8 * reserveTokens);
 
@@ -565,24 +568,44 @@ export async function generateSummary(
 		},
 	];
 
-	const completionOptions = model.reasoning
-		? { maxTokens, signal, apiKey, headers, reasoning: "high" as const }
-		: { maxTokens, signal, apiKey, headers };
+	let textContent: string;
+	if (model.provider === CODING_AGENT_PROVIDER) {
+		const response = await completeWithCopilotSdk({
+			cwd: cwd ?? process.cwd(),
+			model: model.id,
+			systemPrompt: SUMMARIZATION_SYSTEM_PROMPT,
+			prompt: promptText,
+			signal,
+			maxTokens,
+			reasoningEffort: model.reasoning ? "high" : undefined,
+		});
+		if (response.aborted) {
+			throw new Error("Summarization aborted");
+		}
+		if (response.error) {
+			throw new Error(`Summarization failed: ${response.error}`);
+		}
+		textContent = response.text;
+	} else {
+		const completionOptions = model.reasoning
+			? { maxTokens, signal, apiKey, headers, reasoning: "high" as const }
+			: { maxTokens, signal, apiKey, headers };
 
-	const response = await completeSimple(
-		model,
-		{ systemPrompt: SUMMARIZATION_SYSTEM_PROMPT, messages: summarizationMessages },
-		completionOptions,
-	);
+		const response = await completeSimple(
+			model,
+			{ systemPrompt: SUMMARIZATION_SYSTEM_PROMPT, messages: summarizationMessages },
+			completionOptions,
+		);
 
-	if (response.stopReason === "error") {
-		throw new Error(`Summarization failed: ${response.errorMessage || "Unknown error"}`);
+		if (response.stopReason === "error") {
+			throw new Error(`Summarization failed: ${response.errorMessage || "Unknown error"}`);
+		}
+
+		textContent = response.content
+			.filter((c): c is { type: "text"; text: string } => c.type === "text")
+			.map((c) => c.text)
+			.join("\n");
 	}
-
-	const textContent = response.content
-		.filter((c): c is { type: "text"; text: string } => c.type === "text")
-		.map((c) => c.text)
-		.join("\n");
 
 	return textContent;
 }
@@ -715,10 +738,11 @@ Be concise. Focus on what's needed to understand the kept suffix.`;
 export async function compact(
 	preparation: CompactionPreparation,
 	model: Model<any>,
-	apiKey: string,
+	apiKey: string | undefined,
 	headers?: Record<string, string>,
 	customInstructions?: string,
 	signal?: AbortSignal,
+	cwd?: string,
 ): Promise<CompactionResult> {
 	const {
 		firstKeptEntryId,
@@ -747,9 +771,10 @@ export async function compact(
 						signal,
 						customInstructions,
 						previousSummary,
+						cwd,
 					)
 				: Promise.resolve("No prior history."),
-			generateTurnPrefixSummary(turnPrefixMessages, model, settings.reserveTokens, apiKey, headers, signal),
+			generateTurnPrefixSummary(turnPrefixMessages, model, settings.reserveTokens, apiKey, headers, signal, cwd),
 		]);
 		// Merge into single summary
 		summary = `${historyResult}\n\n---\n\n**Turn Context (split turn):**\n\n${turnPrefixResult}`;
@@ -764,6 +789,7 @@ export async function compact(
 			signal,
 			customInstructions,
 			previousSummary,
+			cwd,
 		);
 	}
 
@@ -790,9 +816,10 @@ async function generateTurnPrefixSummary(
 	messages: AgentMessage[],
 	model: Model<any>,
 	reserveTokens: number,
-	apiKey: string,
+	apiKey: string | undefined,
 	headers?: Record<string, string>,
 	signal?: AbortSignal,
+	cwd?: string,
 ): Promise<string> {
 	const maxTokens = Math.floor(0.5 * reserveTokens); // Smaller budget for turn prefix
 	const llmMessages = convertToLlm(messages);
@@ -805,6 +832,24 @@ async function generateTurnPrefixSummary(
 			timestamp: Date.now(),
 		},
 	];
+
+	if (model.provider === CODING_AGENT_PROVIDER) {
+		const response = await completeWithCopilotSdk({
+			cwd: cwd ?? process.cwd(),
+			model: model.id,
+			systemPrompt: SUMMARIZATION_SYSTEM_PROMPT,
+			prompt: promptText,
+			signal,
+			maxTokens,
+		});
+		if (response.aborted) {
+			throw new Error("Turn prefix summarization aborted");
+		}
+		if (response.error) {
+			throw new Error(`Turn prefix summarization failed: ${response.error}`);
+		}
+		return response.text;
+	}
 
 	const response = await completeSimple(
 		model,

@@ -8,7 +8,7 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import type { AgentMessage } from "@mariozechner/pi-agent-core";
-import type { AssistantMessage, ImageContent, Message, Model, OAuthProviderId } from "@mariozechner/pi-ai";
+import type { AssistantMessage, ImageContent, Message, Model } from "@mariozechner/pi-ai";
 import type {
 	AutocompleteItem,
 	EditorComponent,
@@ -49,6 +49,7 @@ import {
 import { type AgentSession, type AgentSessionEvent, parseSkillBlock } from "../../core/agent-session.js";
 import type { AgentSessionRuntime } from "../../core/agent-session-runtime.js";
 import { CODING_AGENT_PROVIDER, CODING_AGENT_PROVIDER_NAME, filterCodingAgentModels } from "../../core/copilot.js";
+import { syncCopilotRuntimeAuth } from "../../core/copilot-auth.js";
 import type {
 	ExtensionContext,
 	ExtensionRunner,
@@ -3945,28 +3946,29 @@ export class InteractiveMode {
 			return;
 		}
 
-		const credential = this.session.modelRegistry.authStorage.get(CODING_AGENT_PROVIDER);
-		if (credential?.type !== "oauth") {
+		const status = await syncCopilotRuntimeAuth(this.session.modelRegistry.authStorage, process.cwd());
+		if (!status.isAuthenticated) {
 			this.showStatus(`Not logged in to ${CODING_AGENT_PROVIDER_NAME}. Use /login first.`);
 			return;
 		}
 
 		try {
-			this.session.modelRegistry.authStorage.logout(CODING_AGENT_PROVIDER);
+			await this.runCopilotCliCommand(["logout"]);
+			const nextStatus = await syncCopilotRuntimeAuth(this.session.modelRegistry.authStorage, process.cwd());
 			this.session.modelRegistry.refresh();
 			await this.updateAvailableProviderCount();
-			this.showStatus(`Logged out of ${CODING_AGENT_PROVIDER_NAME}`);
+			this.showStatus(
+				nextStatus.isAuthenticated
+					? `${CODING_AGENT_PROVIDER_NAME} is still authenticated (${nextStatus.authType ?? "unknown auth source"}).`
+					: `Logged out of ${CODING_AGENT_PROVIDER_NAME}`,
+			);
 		} catch (error: unknown) {
 			this.showError(`Logout failed: ${error instanceof Error ? error.message : String(error)}`);
 		}
 	}
 
 	private async showLoginDialog(providerId: string): Promise<void> {
-		const providerInfo = this.session.modelRegistry.authStorage.getOAuthProviders().find((p) => p.id === providerId);
-		const providerName = providerInfo?.name || providerId;
-
-		// Providers that use callback servers (can paste redirect URL)
-		const usesCallbackServer = providerInfo?.usesCallbackServer ?? false;
+		const providerName = providerId === CODING_AGENT_PROVIDER ? CODING_AGENT_PROVIDER_NAME : providerId;
 
 		// Create login dialog component
 		const dialog = new LoginDialogComponent(this.ui, providerId, (_success, _message) => {
@@ -3979,14 +3981,6 @@ export class InteractiveMode {
 		this.ui.setFocus(dialog);
 		this.ui.requestRender();
 
-		// Promise for manual code input (racing with callback server)
-		let manualCodeResolve: ((code: string) => void) | undefined;
-		let manualCodeReject: ((err: Error) => void) | undefined;
-		const manualCodePromise = new Promise<string>((resolve, reject) => {
-			manualCodeResolve = resolve;
-			manualCodeReject = reject;
-		});
-
 		// Restore editor helper
 		const restoreEditor = () => {
 			this.editorContainer.clear();
@@ -3996,51 +3990,25 @@ export class InteractiveMode {
 		};
 
 		try {
-			await this.session.modelRegistry.authStorage.login(providerId as OAuthProviderId, {
-				onAuth: (info: { url: string; instructions?: string }) => {
-					dialog.showAuth(info.url, info.instructions);
-
-					if (usesCallbackServer) {
-						// Show input for manual paste, racing with callback
-						dialog
-							.showManualInput("Paste redirect URL below, or complete login in browser:")
-							.then((value) => {
-								if (value && manualCodeResolve) {
-									manualCodeResolve(value);
-									manualCodeResolve = undefined;
-								}
-							})
-							.catch(() => {
-								if (manualCodeReject) {
-									manualCodeReject(new Error("Login cancelled"));
-									manualCodeReject = undefined;
-								}
-							});
-					} else if (providerId === "github-copilot") {
-						// GitHub Copilot polls after onAuth
-						dialog.showWaiting("Waiting for browser authentication...");
-					}
-					// For Anthropic: onPrompt is called immediately after
+			dialog.showWaiting("Starting GitHub Copilot login in the official Copilot CLI...");
+			await this.runCopilotCliCommand(
+				["login"],
+				(line) => {
+					dialog.showProgress(line);
 				},
-
-				onPrompt: async (prompt: { message: string; placeholder?: string }) => {
-					return dialog.showPrompt(prompt.message, prompt.placeholder);
-				},
-
-				onProgress: (message: string) => {
-					dialog.showProgress(message);
-				},
-
-				onManualCodeInput: () => manualCodePromise,
-
-				signal: dialog.signal,
-			});
+				dialog.signal,
+			);
+			const status = await syncCopilotRuntimeAuth(this.session.modelRegistry.authStorage, process.cwd());
 
 			// Success
 			restoreEditor();
 			this.session.modelRegistry.refresh();
 			await this.updateAvailableProviderCount();
-			this.showStatus(`Logged in to ${providerName}. Credentials saved to ${getAuthPath()}`);
+			this.showStatus(
+				status.isAuthenticated
+					? `Logged in to ${providerName}${status.login ? ` as ${status.login}` : ""}.`
+					: `${providerName} login command completed, but authentication was not detected. Check ${getAuthPath()} and your Copilot CLI setup.`,
+			);
 		} catch (error: unknown) {
 			restoreEditor();
 			const errorMsg = error instanceof Error ? error.message : String(error);
@@ -4048,6 +4016,53 @@ export class InteractiveMode {
 				this.showError(`Failed to login to ${providerName}: ${errorMsg}`);
 			}
 		}
+	}
+
+	private async runCopilotCliCommand(
+		args: string[],
+		onOutput?: (line: string) => void,
+		signal?: AbortSignal,
+	): Promise<void> {
+		await new Promise<void>((resolve, reject) => {
+			const child = spawn("copilot", args, {
+				cwd: process.cwd(),
+				env: process.env,
+				stdio: ["ignore", "pipe", "pipe"],
+			});
+
+			const handleChunk = (chunk: string | Buffer) => {
+				const lines = chunk
+					.toString()
+					.split(/\r?\n/)
+					.map((line) => line.trim())
+					.filter((line) => line.length > 0);
+				for (const line of lines) {
+					onOutput?.(line);
+				}
+			};
+
+			child.stdout.on("data", handleChunk);
+			child.stderr.on("data", handleChunk);
+
+			const abortHandler = () => {
+				child.kill();
+				reject(new Error("Login cancelled"));
+			};
+
+			if (signal) {
+				signal.addEventListener("abort", abortHandler, { once: true });
+			}
+
+			child.on("error", reject);
+			child.on("close", (code) => {
+				signal?.removeEventListener("abort", abortHandler);
+				if (code === 0) {
+					resolve();
+					return;
+				}
+				reject(new Error(`copilot ${args.join(" ")} exited with code ${code ?? "unknown"}`));
+			});
+		});
 	}
 
 	// =========================================================================
