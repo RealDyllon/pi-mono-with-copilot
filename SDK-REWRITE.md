@@ -19,7 +19,6 @@ Replace the coding-agent request/runtime path with `@github/copilot-sdk` while p
 
 ## Notes
 
-- Repo-wide `npm run check` currently reaches `packages/web-ui` and fails there on unresolved local package imports unrelated to this coding-agent work.
 - The narrowest viable seam is to keep `AgentSession` as the stable app-facing facade and replace the backend under it.
 - The current SDK appears sufficient for session forking (`sessions.fork`) and destructive history changes (`session.history.truncate`), but not for current non-destructive `/tree` DAG semantics without keeping sidecar session state.
 - I extracted `AgentBackend` plus `LegacyAgentBackend` so the next step can add a Copilot-backed backend without changing interactive/print/RPC callers first.
