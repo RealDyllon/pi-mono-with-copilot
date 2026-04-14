@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-process.title = "pi";
+process.title = "tinaca";
 process.emitWarning = (() => {}) as typeof process.emitWarning;
 
 await import("./register-bedrock.js");
