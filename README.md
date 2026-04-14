@@ -1,6 +1,16 @@
 ## tinaca - This Is Not A Coding Agent. 
 
+Agents are autonomous. Instruments require you.
+
 This not a coding agent. This is a coding **instrument**.
+
+✅ Uses official Copilot SDK!
+✅ No MCP support!
+✅ No telemetry!
+✅ No share functionality!
+✅ No web UI! [In Progress]
+
+It's basically like using Copilot in your IDE!
 
 # tinaca Monorepo
 
@@ -13,7 +23,7 @@ Tools for building AI instruments and managing LLM deployments.
 | Package | Description |
 |---------|-------------|
 | **[@repo/tinaca-ai](packages/ai)** | Unified multi-provider LLM API (OpenAI, Anthropic, Google, etc.) |
-| **[@repo/tinaca-agent-core](packages/agent)** | Agent runtime with tool calling and state management |
+| **[@repo/tinaca-agent-core](packages/agent)** | Instrument runtime with tool calling and state management |
 | **[@repo/tinaca-coding-agent](packages/coding-agent)** | Interactive coding agent CLI |
 | **[@repo/tinaca-mom](packages/mom)** | Slack bot that delegates messages to the tinaca coding agent |
 | **[@repo/tinaca-tui](packages/tui)** | Terminal UI library with differential rendering |
