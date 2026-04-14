@@ -27,7 +27,6 @@ Tools for building AI instruments and managing LLM deployments.
 | **[@repo/tinaca-coding-agent](packages/coding-agent)** | Interactive coding agent CLI |
 | **[@repo/tinaca-mom](packages/mom)** | Slack bot that delegates messages to the tinaca coding agent |
 | **[@repo/tinaca-tui](packages/tui)** | Terminal UI library with differential rendering |
-| **[@repo/tinaca-web-ui](packages/web-ui)** | Web components for AI chat interfaces |
 | **[@repo/tinaca-pods](packages/pods)** | CLI for managing vLLM deployments on GPU pods |
 
 ## Contributing
@@ -43,8 +42,6 @@ npm run check        # Lint, format, and type check
 ./test.sh            # Run tests (skips LLM-dependent tests without API keys)
 ./tinaca-test.sh         # Run tinaca from sources (can be run from any directory)
 ```
-
-> **Note:** `npm run check` requires `npm run build` to be run first. The web-ui package uses `tsc` which needs compiled `.d.ts` files from dependencies.
 
 ## License
 
