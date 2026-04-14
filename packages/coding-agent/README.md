@@ -102,6 +102,8 @@ Then just talk to pi. By default, pi gives the model four tools: `read`, `write`
 
 Pi's public CLI and TUI are GitHub Copilot-only. Authenticate with `/login` or set `COPILOT_GITHUB_TOKEN`, `GH_TOKEN`, or `GITHUB_TOKEN`, then select any available GitHub Copilot model via `/model` (or Ctrl+L).
 
+The GitHub Copilot request path uses the official `@github/copilot-sdk` runtime, while pi keeps local session storage, tree navigation, and package/resource management.
+
 See [docs/providers.md](docs/providers.md) for detailed setup instructions.
 
 **Custom providers & models:** The published coding-agent CLI does not expose custom provider selection in its public UX. If you need extra capabilities, add them through [extensions](#extensions), [skills](#skills), or [pi packages](#pi-packages).
