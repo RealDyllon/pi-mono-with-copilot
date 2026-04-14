@@ -184,13 +184,13 @@ export function getBundledInteractiveAssetPath(name: string): string {
 
 const pkg = JSON.parse(readFileSync(getPackageJsonPath(), "utf-8"));
 
-export const APP_NAME: string = pkg.piConfig?.name || "pi";
+export const APP_NAME: string = pkg.piConfig?.name || "tinaca";
 export const CONFIG_DIR_NAME: string = pkg.piConfig?.configDir || ".pi";
 export const VERSION: string = pkg.version;
 export const LOCAL_SHARE_DIR_NAME = "tinaca";
 
-// e.g., PI_CODING_AGENT_DIR or TAU_CODING_AGENT_DIR
-export const ENV_AGENT_DIR = `${APP_NAME.toUpperCase()}_CODING_AGENT_DIR`;
+// Keep the legacy environment variable name for compatibility with existing setups.
+export const ENV_AGENT_DIR = "PI_CODING_AGENT_DIR";
 
 // =============================================================================
 // User Config Paths (~/.pi/agent/*)
